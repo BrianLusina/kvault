@@ -1,0 +1,132 @@
+// kvault architecture. Exported to docs/diagrams/ by `make diagrams`; see README.md in this folder.
+
+specification {
+  element actor {
+    style {
+      shape person
+    }
+  }
+  element system
+  element container
+  element component
+  element store {
+    style {
+      shape storage
+    }
+  }
+  element file {
+    style {
+      shape document
+      color muted
+    }
+  }
+}
+
+model {
+  app = actor 'Python application' {
+    description 'Code that stores and reads data through the kvault client'
+  }
+
+  kvault = system 'kvault' {
+    description 'A miniature key-value datastore with a Redis-like interface'
+
+    client = container 'Client library' {
+      technology 'Python'
+      description 'client.Client: one call per command, over a pooled socket'
+
+      api = component 'Client' {
+        technology 'client/__init__.py'
+        description 'execute(*args) writes a command and reads its reply'
+      }
+      pool = component 'Socket pool' {
+        technology 'kvault/socket_pool.py'
+        description 'Checks connections out and back in; drops ones older than pool_max_age'
+      }
+      codec = component 'Protocol handler' {
+        technology 'kvault/protocol_handler.py'
+        description 'Same wire protocol as the server'
+      }
+    }
+
+    server = container 'kvault server' {
+      technology 'Python, gevent'
+      description 'TCP server on 127.0.0.1:31337 by default'
+
+      listener = component 'Stream server' {
+        technology 'gevent StreamServer + Pool'
+        description 'Accepts connections; one greenlet per client, up to max_clients'
+      }
+      protocol = component 'Protocol handler' {
+        technology 'kvault/protocol_handler.py'
+        description 'Redis-style wire protocol plus JSON, dict, set and unicode types'
+      }
+      router = component 'Command table' {
+        technology 'QueueServer.respond'
+        description 'Upper-cases the command name and dispatches it; unknown names become errors'
+      }
+      commands = component 'Commands' {
+        technology 'kvault/commands'
+        description 'Strings, lists, hashes, sets, schedule, expiry, save and restore'
+      }
+      guards = component 'Type and expiry guards' {
+        technology 'kvault/utils/mixins.py'
+        description 'Check the key holds the right type; drop it first if its expiry has passed'
+      }
+      state = store 'In-memory state' {
+        technology 'Python dicts and heaps'
+        description 'Key-value store, expiry heap and map, schedule heap'
+      }
+    }
+  }
+
+  extension = component 'Extension module' {
+    technology 'Python, loaded with -x'
+    description 'initialize(server) registers extra commands'
+  }
+
+  snapshot = file 'Snapshot file' {
+    technology 'pickle'
+    description 'Written by SAVE; read by RESTORE and MERGE'
+  }
+
+  app -> kvault.client.api 'calls'
+  kvault.client.api -> kvault.client.pool 'checks out a socket'
+  kvault.client.api -> kvault.client.codec 'encodes request, decodes reply'
+  kvault.client.pool -> kvault.server.listener 'TCP'
+
+  kvault.server.listener -> kvault.server.protocol 'reads request from socket'
+  kvault.server.protocol -> kvault.server.router 'command and arguments'
+  kvault.server.router -> kvault.server.commands 'dispatches'
+  kvault.server.commands -> kvault.server.guards 'checks key'
+  kvault.server.commands -> kvault.server.state 'reads and writes'
+  kvault.server.guards -> kvault.server.state 'deletes expired key'
+  kvault.server.commands -> snapshot 'SAVE / RESTORE / MERGE'
+  extension -> kvault.server.router 'add_command'
+}
+
+views {
+  view index {
+    title 'kvault: system context'
+    include app, kvault, kvault.client, kvault.server, extension, snapshot
+  }
+
+  view server of kvault.server {
+    title 'kvault server: components'
+    include *, app, kvault.client, extension, snapshot
+  }
+
+  dynamic view request {
+    title 'A SET request, end to end'
+    app -> kvault.client.api 'client.set(key, value)'
+    kvault.client.api -> kvault.client.pool 'checkout()'
+    kvault.client.pool -> kvault.server.listener 'array: SET key value'
+    kvault.server.listener -> kvault.server.protocol 'handle_request(socket)'
+    kvault.server.protocol -> kvault.server.router 'respond([SET, key, value])'
+    kvault.server.router -> kvault.server.commands 'kv_set(key, value)'
+    kvault.server.commands -> kvault.server.guards 'check_datatype(KV, key)'
+    kvault.server.guards -> kvault.server.state 'drop key if expired'
+    kvault.server.commands -> kvault.server.state 'store Value(KV, value)'
+    kvault.client.api <- kvault.server.protocol 'reply :1 on the socket'
+    autoLayout TopBottom
+  }
+}

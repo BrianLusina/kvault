@@ -1,0 +1,22 @@
+name: Diagrams
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/architecture/**', 'docs/diagrams/**', 'Makefile']
+  pull_request:
+    paths: ['docs/architecture/**', 'docs/diagrams/**', 'Makefile']
+
+permissions:
+  contents: read
+
+jobs:
+  diagrams:
+    name: Diagrams match the LikeC4 model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make diagrams-check
