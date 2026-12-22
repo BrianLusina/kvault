@@ -1,0 +1,17 @@
+name: Portfolio
+on:
+  push:
+    branches: [main]
+    paths: ['.portfolio.md']
+  pull_request:
+    paths: ['.portfolio.md']
+  schedule:
+    - cron: '17 6 * * 1' # weekly, so a stale write-up fails even when nothing changes
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portfolio:
+    uses: BrianLusina/journal/.github/workflows/portfolio.yml@develop
+    secrets:
+      PORTFOLIO_REVALIDATE_SECRET: ${{ secrets.PORTFOLIO_REVALIDATE_SECRET }}
