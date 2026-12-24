@@ -51,3 +51,7 @@ diagrams-check: ## fails if the LikeC4 model is invalid or changed since the PNG
 	$(LIKEC4) validate $(DIAGRAM_SOURCES)
 	@test "$$(cat $(DIAGRAM_SOURCES)/*.c4 | sha256sum | cut -d' ' -f1)" = "$$(cat $(DIAGRAM_HASH))" \
 		|| (echo "docs/architecture changed since docs/diagrams was exported; run 'make diagrams' and commit the result" && exit 1)
+	@for view in $$(sed -nE 's/^[[:space:]]*view[[:space:]]+([A-Za-z0-9_]+).*/\1/p' $(DIAGRAM_SOURCES)/*.c4); do \
+		test -f docs/diagrams/$$view.png \
+			|| { echo "docs/diagrams/$$view.png is missing; run 'make diagrams' and commit the result"; exit 1; }; \
+	done
