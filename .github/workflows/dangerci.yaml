@@ -30,7 +30,7 @@ jobs:
         id: cache-dir-path
         run: echo "::set-output name=dir::$(yarn cache dir)"
 
-      - uses: actions/cache@v2
+      - uses: actions/cache@v4
         id: cache # use this to check for `cache-hit` (`steps.cache.outputs.cache-hit != 'true'`)
         with:
           path: |
